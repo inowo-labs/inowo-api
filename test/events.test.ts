@@ -323,6 +323,24 @@ describe("GET /api/events/:id/budget-lines", () => {
     expect(res.body).toEqual([]);
   });
 
+  it("hides a removed line (amount zeroed, not deleted) instead of exposing the sentinel", async () => {
+    const lines = [
+      { recipient: "GVENUE", amount: 400_000_000n, purpose: "Venue hire", released: 0n },
+      { recipient: "GCATERER", amount: 0n, purpose: "Wrong amount", released: 0n },
+    ];
+    mockCalls({
+      budget_line_count: () => 2,
+      get_budget_line: () => lines.shift(),
+    });
+
+    const res = await request(app).get("/api/events/1/budget-lines");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual([
+      { id: 0, recipient: "GVENUE", amount: "400000000", purpose: "Venue hire", released: "0" },
+    ]);
+  });
+
   it("returns 404 for a missing event", async () => {
     mockCalls({
       budget_line_count: () => {

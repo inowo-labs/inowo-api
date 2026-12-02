@@ -254,7 +254,8 @@ paths:
       description: |
         Planned disbursements — recipient, amount, purpose, and how much has
         been released so far against each. Every event needs at least one
-        line before `release_funds` can pay anything at all.
+        line before `release_funds` can pay anything at all. A line the
+        organizer removed never appears here.
       operationId: listEventBudgetLines
       parameters:
         - $ref: "#/components/parameters/EventId"

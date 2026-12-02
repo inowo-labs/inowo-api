@@ -125,7 +125,10 @@ router.get("/:id/budget-lines", validateEventId, async (req: Request, res: Respo
       )
     )
   );
-  res.json(lines);
+  // remove_budget_line zeroes a line's amount rather than deleting it, so its
+  // id is never reused — that's a contract storage detail, not something a
+  // client should need to know to tell a live line from a removed one.
+  res.json(lines.filter((line) => line.amount !== "0"));
 });
 
 router.get("/:id/refunds", validateEventId, async (req: Request, res: Response) => {
