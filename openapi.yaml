@@ -416,6 +416,54 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/tickets:
+    get:
+      tags: [events]
+      summary: Tickets this address has ever held for this event
+      description: |
+        Every ticket `owner` has bought or received by transfer — a history,
+        not a live "currently owned" list, same as the contract's
+        `get_tickets_by_owner`. Check each ticket's own `owner` field to tell
+        which are still current. Avoids scanning every ticket of every event
+        to find what one wallet holds. With neither `limit` nor `offset`,
+        returns a bare array — but only up to `MAX_OWNER_TICKET_PAGE` (50),
+        the contract's own page size.
+      operationId: getEventTicketsByOwner
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: owner
+          in: query
+          required: true
+          schema: { $ref: "#/components/schemas/StellarAddress" }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 50 }
+          description: Sending this or `offset` switches the response to a page. Capped at 50.
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: >-
+            A bare array when neither `limit` nor `offset` was sent, otherwise
+            a page. Empty array/page if this address never held a ticket here.
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: array
+                    items: { $ref: "#/components/schemas/TicketWithId" }
+                  - $ref: "#/components/schemas/TicketPage"
+        "400":
+          description: event id is invalid, owner is not a valid Stellar public key, or limit/offset is out of range
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/addresses/{address}/activity:
     get:
       tags: [addresses]
@@ -639,6 +687,28 @@ components:
           type: integer
           minimum: 0
           description: Total sponsorships for the event, not just this page.
+        limit: { type: integer, minimum: 1, maximum: 50 }
+        offset: { type: integer, minimum: 0 }
+
+    TicketWithId:
+      allOf:
+        - type: object
+          required: [id]
+          properties:
+            id: { type: integer, minimum: 0 }
+        - $ref: "#/components/schemas/Ticket"
+
+    TicketPage:
+      type: object
+      required: [data, total, limit, offset]
+      properties:
+        data:
+          type: array
+          items: { $ref: "#/components/schemas/TicketWithId" }
+        total:
+          type: integer
+          minimum: 0
+          description: Total tickets this address has ever held for the event, not just this page.
         limit: { type: integer, minimum: 1, maximum: 50 }
         offset: { type: integer, minimum: 0 }
 

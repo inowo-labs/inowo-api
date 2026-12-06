@@ -1,5 +1,5 @@
 import { Router, Request, Response } from "express";
-import { xdr } from "@stellar/stellar-sdk";
+import { Address, StrKey, xdr } from "@stellar/stellar-sdk";
 import rateLimit from "express-rate-limit";
 import { simulateContractCall } from "../lib/stellar";
 import { getIndexerDb } from "../lib/indexerDb";
@@ -26,6 +26,9 @@ const u32Num = (value: number) => xdr.ScVal.scvU32(value);
 // Mirrors MAX_SPONSORSHIP_PAGE in inowo-Contract/src/lib.rs — get_sponsorships
 // never returns more than this many per call, however large `limit` is.
 const MAX_SPONSORSHIP_PAGE = 50;
+
+// Mirrors MAX_OWNER_TICKET_PAGE in inowo-Contract/src/lib.rs.
+const MAX_OWNER_TICKET_PAGE = 50;
 
 router.get("/count", async (_req: Request, res: Response) => {
   const count = await simulateContractCall("event_count");
@@ -220,5 +223,48 @@ router.get(
     res.json(serializeBigInt(ticket));
   }
 );
+
+// Every ticket this address has ever bought or received by transfer for this
+// event (a history, not a live "currently owned" list — see get_tickets_by_owner
+// in the contract). Lets a client avoid scanning every ticket of every event
+// to find what one wallet holds.
+router.get("/:id/tickets", validateEventId, async (req: Request, res: Response) => {
+  const owner = req.query.owner;
+  if (typeof owner !== "string" || !StrKey.isValidEd25519PublicKey(owner)) {
+    res.status(400).json({ error: "owner must be a valid Stellar public key" });
+    return;
+  }
+
+  const page = parsePagination(req.query, {
+    defaultLimit: MAX_OWNER_TICKET_PAGE,
+    maxLimit: MAX_OWNER_TICKET_PAGE,
+  });
+  if (!page.ok) {
+    res.status(400).json({ error: page.error });
+    return;
+  }
+
+  const id = u32(req.params.id as string);
+  const ownerScVal = new Address(owner).toScVal();
+  const ids = (await simulateContractCall(
+    "get_tickets_by_owner",
+    id,
+    ownerScVal,
+    u32Num(page.offset),
+    u32Num(page.limit)
+  )) as number[];
+  const tickets = await Promise.all(
+    ids.map((ticketId) => simulateContractCall("get_ticket", id, u32Num(ticketId)))
+  );
+  const data = tickets.map((ticket, i) => ({ id: ids[i], ...serializeBigInt(ticket) as object }));
+
+  if (!page.paginated) {
+    res.json(data);
+    return;
+  }
+
+  const total = Number(await simulateContractCall("owner_ticket_count", id, ownerScVal));
+  res.json({ data, total, limit: page.limit, offset: page.offset });
+});
 
 export default router;
