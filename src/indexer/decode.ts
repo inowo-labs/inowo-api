@@ -90,6 +90,14 @@ const DECODERS: Record<string, Decoder> = {
     payout_id: Number(data.payout_id),
     receipt_hash: Buffer.from(data.receipt_hash as Uint8Array).toString("hex"),
   }),
+  budget_line_removed: (topics, data) => ({
+    event_id: Number(topics[1]),
+    line_id: Number(data.line_id),
+  }),
+  tier_updated: (topics, data) => ({
+    event_id: Number(topics[1]),
+    tier_index: Number(data.tier_index),
+  }),
 };
 
 export const KNOWN_EVENT_TABLES = Object.keys(DECODERS);

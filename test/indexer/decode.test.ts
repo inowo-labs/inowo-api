@@ -101,6 +101,20 @@ describe("decodeEvent", () => {
     });
   });
 
+  it("decodes budget_line_removed", () => {
+    expect(decodeEvent(fixtures.budgetLineRemoved())).toEqual({
+      table: "budget_line_removed",
+      columns: { event_id: 0, line_id: 0 },
+    });
+  });
+
+  it("decodes tier_updated", () => {
+    expect(decodeEvent(fixtures.tierUpdated())).toEqual({
+      table: "tier_updated",
+      columns: { event_id: 0, tier_index: 1 },
+    });
+  });
+
   it("returns null for an event type it doesn't recognise, instead of throwing", () => {
     expect(decodeEvent(fixtures.unrecognised())).toBeNull();
   });
@@ -120,6 +134,8 @@ describe("decodeEvent", () => {
       "event_expired",
       "budget_line_added",
       "receipt_attached",
+      "budget_line_removed",
+      "tier_updated",
     ];
     expect([...KNOWN_EVENT_TABLES].sort()).toEqual([...covered].sort());
   });

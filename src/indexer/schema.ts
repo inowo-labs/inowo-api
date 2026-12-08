@@ -166,4 +166,24 @@ CREATE TABLE IF NOT EXISTS receipt_attached (
   receipt_hash TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS receipt_attached_event_id ON receipt_attached(event_id);
+
+CREATE TABLE IF NOT EXISTS budget_line_removed (
+  id TEXT PRIMARY KEY,
+  ledger INTEGER NOT NULL,
+  ledger_closed_at TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  event_id INTEGER NOT NULL,
+  line_id INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS budget_line_removed_event_id ON budget_line_removed(event_id);
+
+CREATE TABLE IF NOT EXISTS tier_updated (
+  id TEXT PRIMARY KEY,
+  ledger INTEGER NOT NULL,
+  ledger_closed_at TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  event_id INTEGER NOT NULL,
+  tier_index INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tier_updated_event_id ON tier_updated(event_id);
 `;

@@ -140,6 +140,10 @@ export const fixtures = {
       },
       overrides
     ),
+  budgetLineRemoved: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
+    makeEvent({ name: "budget_line_removed", topicFields: [u32(0)], data: { line_id: 0 } }, overrides),
+  tierUpdated: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
+    makeEvent({ name: "tier_updated", topicFields: [u32(0)], data: { tier_index: 1 } }, overrides),
   unrecognised: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
     makeEvent({ name: "some_future_event", topicFields: [u32(0)], data: { x: 1 } }, overrides),
 };
