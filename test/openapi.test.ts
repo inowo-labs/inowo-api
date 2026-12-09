@@ -36,7 +36,10 @@ function liveRoutes(): string[] {
   const addressRoutes = extractRoutes(readFileSync(join(ROOT, "src/routes/addresses.ts"), "utf8")).map(
     (p) => (p === "/" ? "/api/addresses" : `/api/addresses${p}`)
   );
-  return [...appRoutes, ...eventRoutes, ...addressRoutes].map(toOpenApiPath);
+  const activityRoutes = extractRoutes(readFileSync(join(ROOT, "src/routes/activity.ts"), "utf8")).map(
+    (p) => (p === "/" ? "/api/activity" : `/api/activity${p}`)
+  );
+  return [...appRoutes, ...eventRoutes, ...addressRoutes, ...activityRoutes].map(toOpenApiPath);
 }
 
 function specRoutes(spec: { paths: Record<string, Record<string, unknown>> }): string[] {

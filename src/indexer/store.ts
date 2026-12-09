@@ -30,6 +30,25 @@ export interface RefundActivityRow extends ActivityRow {
   type: "ticket" | "sponsorship";
 }
 
+export type FeedEventType =
+  | "event_created"
+  | "sponsored"
+  | "ticket_purchased"
+  | "funds_released"
+  | "ticket_refunded"
+  | "sponsorship_refunded";
+
+export interface FeedRow {
+  type: FeedEventType;
+  eventId: number;
+  address: string;
+  amount: string | null;
+  ticketId: number | null;
+  ledger: number;
+  ledgerClosedAt: string;
+  txHash: string;
+}
+
 export function openIndexerDb(path: string) {
   if (path !== ":memory:") mkdirSync(dirname(path), { recursive: true });
   const db = new Database(path);
@@ -108,6 +127,53 @@ export function openIndexerDb(path: string) {
     ORDER BY ledger DESC, id DESC LIMIT @limit OFFSET @offset
   `);
 
+  // Platform-wide feed, newest first — the same six categories /activity
+  // already covers per-address (organized, sponsorships, tickets, payouts
+  // received, refunds), merged into one chronological stream instead of
+  // split by address.
+  const listRecentActivityStmt = db.prepare(`
+    SELECT 'event_created' AS type, event_id AS eventId, organizer AS address,
+           NULL AS amount, NULL AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM event_created
+    UNION ALL
+    SELECT 'sponsored' AS type, event_id AS eventId, sponsor AS address,
+           amount, NULL AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM sponsored
+    UNION ALL
+    SELECT 'ticket_purchased' AS type, event_id AS eventId, buyer AS address,
+           price AS amount, ticket_id AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM ticket_purchased
+    UNION ALL
+    SELECT 'funds_released' AS type, event_id AS eventId, recipient AS address,
+           amount, NULL AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM funds_released
+    UNION ALL
+    SELECT 'ticket_refunded' AS type, event_id AS eventId, owner AS address,
+           amount, ticket_id AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM ticket_refunded
+    UNION ALL
+    SELECT 'sponsorship_refunded' AS type, event_id AS eventId, sponsor AS address,
+           amount, NULL AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM sponsorship_refunded
+    ORDER BY ledger DESC, id DESC LIMIT @limit OFFSET @offset
+  `);
+  const countRecentActivityStmt = db.prepare(`
+    SELECT
+      (SELECT COUNT(*) FROM event_created) +
+      (SELECT COUNT(*) FROM sponsored) +
+      (SELECT COUNT(*) FROM ticket_purchased) +
+      (SELECT COUNT(*) FROM funds_released) +
+      (SELECT COUNT(*) FROM ticket_refunded) +
+      (SELECT COUNT(*) FROM sponsorship_refunded)
+    AS total
+  `);
+
   return {
     raw: db,
 
@@ -177,6 +243,14 @@ export function openIndexerDb(path: string) {
 
     listRefundsByAddress(address: string, limit: number, offset: number): RefundActivityRow[] {
       return listRefundsByAddressStmt.all({ address, limit, offset }) as RefundActivityRow[];
+    },
+
+    listRecentActivity(limit: number, offset: number): FeedRow[] {
+      return listRecentActivityStmt.all({ limit, offset }) as FeedRow[];
+    },
+
+    countRecentActivity(): number {
+      return (countRecentActivityStmt.get() as { total: number }).total;
     },
 
     close() {

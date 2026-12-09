@@ -25,6 +25,7 @@ tags:
   - name: health
   - name: events
   - name: addresses
+  - name: activity
 
 paths:
   /health:
@@ -571,6 +572,45 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/activity:
+    get:
+      tags: [activity]
+      summary: Platform-wide feed of what's happened across every event
+      description: |
+        Events created, sponsorships, ticket sales, payouts, and refunds,
+        newest first, merged into one chronological stream — the same six
+        categories `/api/addresses/{address}/activity` covers per address,
+        read from the indexer the same way.
+      operationId: getRecentActivity
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data, total, limit, offset]
+                properties:
+                  data:
+                    type: array
+                    items: { $ref: "#/components/schemas/FeedItem" }
+                  total: { type: integer, minimum: 0 }
+                  limit: { type: integer, minimum: 1, maximum: 100 }
+                  offset: { type: integer, minimum: 0 }
+        "400":
+          description: limit/offset is out of range
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "500": { $ref: "#/components/responses/InternalError" }
+
 components:
   parameters:
     EventId:
@@ -795,6 +835,36 @@ components:
           type: integer
           minimum: 0
           description: Present only in `tickets`.
+        tx_hash: { type: string }
+
+    FeedItem:
+      type: object
+      required: [type, event_id, address, ledger, timestamp, tx_hash]
+      properties:
+        type:
+          type: string
+          enum:
+            [
+              event_created,
+              sponsored,
+              ticket_purchased,
+              funds_released,
+              ticket_refunded,
+              sponsorship_refunded,
+            ]
+        event_id: { type: integer, minimum: 0 }
+        address:
+          allOf: [{ $ref: "#/components/schemas/StellarAddress" }]
+          description: The organizer, sponsor, buyer, recipient, or ticket owner, depending on `type`.
+        amount:
+          allOf: [{ $ref: "#/components/schemas/Stroops" }]
+          description: Present for every type except `event_created`.
+        ticket_id:
+          type: integer
+          minimum: 0
+          description: Present only for `ticket_purchased` and `ticket_refunded`.
+        ledger: { type: integer, minimum: 0 }
+        timestamp: { type: string, description: Ledger close time (ISO 8601). }
         tx_hash: { type: string }
 
     RefundActivityItem:
