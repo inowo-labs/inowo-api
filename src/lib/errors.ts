@@ -32,6 +32,8 @@ export const ContractErrorCode = {
   BudgetLineNotFound: 30,
   BudgetLineExceeded: 31,
   BudgetExceedsGoal: 32,
+  TierLocked: 33,
+  FundingGoalExceeded: 34,
 } as const;
 
 const NAMES = Object.fromEntries(
