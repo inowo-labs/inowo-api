@@ -34,6 +34,7 @@ export const ContractErrorCode = {
   BudgetExceedsGoal: 32,
   TierLocked: 33,
   FundingGoalExceeded: 34,
+  EventDetailsLocked: 35,
 } as const;
 
 const NAMES = Object.fromEntries(
