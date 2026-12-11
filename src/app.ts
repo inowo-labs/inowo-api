@@ -6,6 +6,7 @@ import { absolutePath as swaggerUiAssetsPath } from "swagger-ui-dist";
 import eventsRouter from "./routes/events";
 import addressesRouter from "./routes/addresses";
 import activityRouter from "./routes/activity";
+import statsRouter from "./routes/stats";
 import { rpcCacheStats } from "./lib/stellar";
 import { loadOpenApiSpec } from "./lib/openapi";
 import { errorHandler } from "./middleware/errorHandler";
@@ -89,6 +90,7 @@ export function createApp() {
   app.use("/api/events", eventsRouter);
   app.use("/api/addresses", addressesRouter);
   app.use("/api/activity", activityRouter);
+  app.use("/api/stats", statsRouter);
   app.use((_req, res) => {
     res.status(404).json({ error: "not found" });
   });

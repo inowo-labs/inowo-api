@@ -100,6 +100,7 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | `GET` | `/api/addresses/:address/organizer-stats` | An organizer's on-chain track record — events created/ended/cancelled, total raised/released/refunded — read straight from the contract, not the indexer |
 | `GET` | `/api/addresses/:address/organizer-events` | Event IDs an organizer has ever created, oldest first, one page (up to 50) with `?limit=`/`?offset=` |
 | `GET` | `/api/activity` | Platform-wide feed of events created, sponsorships, ticket sales, payouts, and refunds, newest first, paginated with `?limit=`/`?offset=`; read from the [indexer](#indexer), not the chain directly |
+| `GET` | `/api/stats` | Platform-wide totals — event count from the contract, total sponsored/ticket sales/released/refunded summed from the [indexer](#indexer) |
 
 All write operations (buy ticket, sponsor, create event) happen directly on-chain through the contract — not through this API.
 

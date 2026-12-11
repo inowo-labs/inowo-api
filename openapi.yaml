@@ -611,6 +611,27 @@ paths:
               schema: { $ref: "#/components/schemas/ErrorResponse" }
         "500": { $ref: "#/components/responses/InternalError" }
 
+  /api/stats:
+    get:
+      tags: [activity]
+      summary: Platform-wide totals
+      description: |
+        How many events exist (from the contract's own `event_count`) and
+        how much has moved through them — total sponsored, total ticket
+        sales, total released, total refunded — summed from the indexer,
+        the only place these are tracked in aggregate (the contract itself
+        only tracks each per event or per organizer).
+      operationId: getPlatformStats
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/PlatformStats" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
 components:
   parameters:
     EventId:
@@ -866,6 +887,16 @@ components:
         ledger: { type: integer, minimum: 0 }
         timestamp: { type: string, description: Ledger close time (ISO 8601). }
         tx_hash: { type: string }
+
+    PlatformStats:
+      type: object
+      required: [total_events, total_sponsored, total_ticket_sales, total_released, total_refunded]
+      properties:
+        total_events: { type: integer, minimum: 0 }
+        total_sponsored: { $ref: "#/components/schemas/Stroops" }
+        total_ticket_sales: { $ref: "#/components/schemas/Stroops" }
+        total_released: { $ref: "#/components/schemas/Stroops" }
+        total_refunded: { $ref: "#/components/schemas/Stroops" }
 
     RefundActivityItem:
       allOf:

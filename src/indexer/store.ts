@@ -174,6 +174,12 @@ export function openIndexerDb(path: string) {
     AS total
   `);
 
+  const sumSponsoredStmt = db.prepare(`SELECT amount FROM sponsored`);
+  const sumTicketSalesStmt = db.prepare(`SELECT price AS amount FROM ticket_purchased`);
+  const sumReleasedStmt = db.prepare(`SELECT amount FROM funds_released`);
+  const sumTicketRefundsStmt = db.prepare(`SELECT amount FROM ticket_refunded`);
+  const sumSponsorshipRefundsStmt = db.prepare(`SELECT amount FROM sponsorship_refunded`);
+
   return {
     raw: db,
 
@@ -251,6 +257,32 @@ export function openIndexerDb(path: string) {
 
     countRecentActivity(): number {
       return (countRecentActivityStmt.get() as { total: number }).total;
+    },
+
+    /**
+     * Platform-wide totals, summed in JS with BigInt rather than SQL's SUM()
+     * -- amounts are stored as TEXT precisely because i128 can exceed what
+     * SQLite's own numeric types (53-bit-precision REAL) can add correctly.
+     */
+    platformTotals(): {
+      totalSponsored: string;
+      totalTicketSales: string;
+      totalReleased: string;
+      totalRefunded: string;
+    } {
+      const sum = (stmt: Database.Statement) =>
+        (stmt.all() as { amount: string }[])
+          .reduce((total, row) => total + BigInt(row.amount), 0n)
+          .toString();
+
+      return {
+        totalSponsored: sum(sumSponsoredStmt),
+        totalTicketSales: sum(sumTicketSalesStmt),
+        totalReleased: sum(sumReleasedStmt),
+        totalRefunded: (
+          BigInt(sum(sumTicketRefundsStmt)) + BigInt(sum(sumSponsorshipRefundsStmt))
+        ).toString(),
+      };
     },
 
     close() {

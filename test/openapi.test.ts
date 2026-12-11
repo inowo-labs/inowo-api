@@ -28,18 +28,33 @@ function toOpenApiPath(expressPath: string): string {
   return expressPath.replace(/:([A-Za-z0-9_]+)/g, "{$1}");
 }
 
+/**
+ * Discovers mounted routers from app.ts itself -- `import x from "./routes/y"`
+ * paired with `app.use("/api/z", x)` -- instead of a hardcoded file list, so
+ * a new route file is picked up automatically rather than silently skipped
+ * (this bit the diff twice: activity.ts and stats.ts both needed adding by
+ * hand before this).
+ */
 function liveRoutes(): string[] {
-  const appRoutes = extractRoutes(readFileSync(join(ROOT, "src/app.ts"), "utf8"));
-  const eventRoutes = extractRoutes(readFileSync(join(ROOT, "src/routes/events.ts"), "utf8")).map(
-    (p) => (p === "/" ? "/api/events" : `/api/events${p}`)
+  const appSource = readFileSync(join(ROOT, "src/app.ts"), "utf8");
+  const appRoutes = extractRoutes(appSource);
+
+  const imports = new Map(
+    [...appSource.matchAll(/import\s+(\w+)\s+from\s+["']\.\/routes\/([\w-]+)["']/g)].map(
+      ([, importName, file]) => [importName, file]
+    )
   );
-  const addressRoutes = extractRoutes(readFileSync(join(ROOT, "src/routes/addresses.ts"), "utf8")).map(
-    (p) => (p === "/" ? "/api/addresses" : `/api/addresses${p}`)
+  const mounts = [...appSource.matchAll(/app\.use\(\s*["']([^"']+)["']\s*,\s*(\w+)\s*\)/g)]
+    .map(([, prefix, importName]) => ({ prefix, file: imports.get(importName) }))
+    .filter((m): m is { prefix: string; file: string } => m.file !== undefined);
+
+  const routerRoutes = mounts.flatMap(({ prefix, file }) =>
+    extractRoutes(readFileSync(join(ROOT, `src/routes/${file}.ts`), "utf8")).map((p) =>
+      p === "/" ? prefix : `${prefix}${p}`
+    )
   );
-  const activityRoutes = extractRoutes(readFileSync(join(ROOT, "src/routes/activity.ts"), "utf8")).map(
-    (p) => (p === "/" ? "/api/activity" : `/api/activity${p}`)
-  );
-  return [...appRoutes, ...eventRoutes, ...addressRoutes, ...activityRoutes].map(toOpenApiPath);
+
+  return [...appRoutes, ...routerRoutes].map(toOpenApiPath);
 }
 
 function specRoutes(spec: { paths: Record<string, Record<string, unknown>> }): string[] {
