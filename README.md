@@ -116,12 +116,13 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | `GET` | `/api/events/:id/refunds` | All ticket and sponsorship refunds for a cancelled event, newest first, with `total_refunded` — read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/events/:id/ticket-count` | Total tickets sold |
 | `GET` | `/api/events/:id/tickets/:ticketId` | Single ticket |
+| `GET` | `/api/events/:id/tickets/:ticketId/owner-history` | Every transfer of one ticket, oldest first (`from`, `to`, `ledger`, `timestamp`, `tx_hash`) — read from the [indexer](#indexer), since the contract only knows the current owner |
 | `GET` | `/api/events/:id/tickets?owner=` | Every ticket that address has ever held for this event — all of them (up to 50), or one page with `?limit=`/`?offset=`; avoids scanning every ticket to find what one wallet holds |
 | `GET` | `/api/addresses/:address/activity` | Everything an address has done — events organized, sponsorships, tickets, payouts received, refunds — **paginated with shared `?limit=` / `?offset=` values** (the same limit/offset is applied to all 5 sections, not independently); read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/addresses/:address/payouts-received-total` | Total amount an address has received across all events, summed from the [indexer](#indexer) |
 | `GET` | `/api/addresses/:address/organizer-stats` | An organizer's on-chain track record — events created/ended/cancelled, total raised/released/refunded — read straight from the contract, not the indexer |
 | `GET` | `/api/addresses/:address/organizer-events` | Event IDs an organizer has ever created, oldest first, one page (up to 50) with `?limit=`/`?offset=` |
-| `GET` | `/api/activity` | Platform-wide feed of events created, sponsorships, ticket sales, payouts, and refunds, newest first, paginated with `?limit=`/`?offset=`, optionally restricted with `?type=` (one or more of the six feed types, comma-separated, e.g. `?type=sponsored,funds_released`) and/or one event with `?event_id=`; read from the [indexer](#indexer), not the chain directly |
+| `GET` | `/api/activity` | Platform-wide feed of events created, sponsorships, ticket sales, payouts, refunds, and ticket transfers, newest first, paginated with `?limit=`/`?offset=`, optionally restricted with `?type=` (one or more of the seven feed types, comma-separated, e.g. `?type=sponsored,funds_released`) and/or one event with `?event_id=`; read from the [indexer](#indexer), not the chain directly |
 | `GET` | `/api/stats` | Platform-wide totals — event count from the contract, total sponsored/ticket sales/released/refunded summed from the [indexer](#indexer) |
 
 All write operations (buy ticket, sponsor, create event) happen directly on-chain through the contract — not through this API.
@@ -158,7 +159,7 @@ GET /api/addresses/:address/activity?sponsorships_limit=50&tickets_limit=3
 
 ### Feed event types
 
-Every entry in `GET /api/activity` carries one of these six `type` values, and `?type=` accepts any of them (comma-separated for several). This list is the single reference for them.
+Every entry in `GET /api/activity` carries one of these seven `type` values, and `?type=` accepts any of them (comma-separated for several). This list is the single reference for them.
 
 | `type` | When it applies | `address` is | Also carries |
 |--------|-----------------|--------------|--------------|
@@ -168,6 +169,7 @@ Every entry in `GET /api/activity` carries one of these six `type` values, and `
 | `funds_released` | Escrow funds were released to a budget line's recipient | the recipient | `amount` |
 | `ticket_refunded` | A ticket was refunded | the ticket owner | `amount`, `ticket_id` |
 | `sponsorship_refunded` | A sponsorship was refunded | the sponsor | `amount` |
+| `ticket_transferred` | A ticket changed hands | the recipient (the new owner, `to`) | `ticket_id` |
 
 `GET /api/addresses/:address/activity` covers the same categories as sections instead of a `type` field: `organized` is `event_created`, `sponsorships` is `sponsored`, `tickets` is `ticket_purchased`, `payouts_received` is `funds_released`, and `refunds` holds both refund types (marked `ticket` or `sponsorship`).
 

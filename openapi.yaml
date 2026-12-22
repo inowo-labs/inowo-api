@@ -514,6 +514,53 @@ paths:
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
 
+  /api/events/{id}/tickets/{ticketId}/owner-history:
+    get:
+      tags: [events]
+      summary: Every transfer of a ticket, oldest first
+      description: |
+        The contract only records a ticket's current owner, so this reads each
+        earlier hop from the indexer's `ticket_transferred` events. Needs the
+        indexer (`npm run indexer`) to be running and caught up.
+      operationId: getEventTicketOwnerHistory
+      parameters:
+        - $ref: "#/components/parameters/EventId"
+        - name: ticketId
+          in: path
+          required: true
+          schema: { type: integer, minimum: 0, maximum: 4294967295 }
+      responses:
+        "200":
+          description: OK. Empty data if the ticket has never been transferred.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [event_id, ticket_id, data]
+                properties:
+                  event_id: { type: integer, minimum: 0 }
+                  ticket_id: { type: integer, minimum: 0 }
+                  data:
+                    type: array
+                    items:
+                      type: object
+                      required: [from, to, ledger, timestamp, tx_hash]
+                      properties:
+                        from: { $ref: "#/components/schemas/StellarAddress" }
+                        to: { $ref: "#/components/schemas/StellarAddress" }
+                        ledger: { type: integer, minimum: 0 }
+                        timestamp: { type: string, description: Ledger close time (ISO 8601). }
+                        tx_hash: { type: string }
+        "400":
+          description: event id or ticket id is not a valid non-negative integer
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ErrorResponse" }
+        "404": { $ref: "#/components/responses/EventNotFound" }
+        "500": { $ref: "#/components/responses/InternalError" }
+        "502": { $ref: "#/components/responses/UpstreamUnavailable" }
+        "504": { $ref: "#/components/responses/UpstreamTimeout" }
+
   /api/events/{id}/tickets/{ticketId}:
     get:
       tags: [events]
@@ -790,10 +837,11 @@ paths:
       tags: [activity]
       summary: Platform-wide feed of what's happened across every event
       description: |
-        Events created, sponsorships, ticket sales, payouts, and refunds,
-        newest first, merged into one chronological stream — the same six
-        categories `/api/addresses/{address}/activity` covers per address,
-        read from the indexer the same way. The six `type` values are listed
+        Events created, sponsorships, ticket sales, payouts, refunds, and
+        ticket transfers, newest first, merged into one chronological stream.
+        The first six categories are the ones `/api/addresses/{address}/activity`
+        covers per address, read from the indexer the same way. A transfer's
+        `address` is its recipient (the new owner). The seven `type` values are listed
         in the [README](https://github.com/inowo-labs/inowo-api#feed-event-types).
       operationId: getRecentActivity
       parameters:
@@ -823,6 +871,7 @@ paths:
                   funds_released,
                   ticket_refunded,
                   sponsorship_refunded,
+                  ticket_transferred,
                 ]
         - name: event_id
           in: query
@@ -1113,18 +1162,19 @@ components:
               funds_released,
               ticket_refunded,
               sponsorship_refunded,
+              ticket_transferred,
             ]
         event_id: { type: integer, minimum: 0 }
         address:
           allOf: [{ $ref: "#/components/schemas/StellarAddress" }]
-          description: The organizer, sponsor, buyer, recipient, or ticket owner, depending on `type`.
+          description: The organizer, sponsor, buyer, recipient, ticket owner, or (for `ticket_transferred`) the new owner, depending on `type`.
         amount:
           allOf: [{ $ref: "#/components/schemas/Stroops" }]
-          description: Present for every type except `event_created`.
+          description: Present for every type except `event_created` and `ticket_transferred`.
         ticket_id:
           type: integer
           minimum: 0
-          description: Present only for `ticket_purchased` and `ticket_refunded`.
+          description: Present only for `ticket_purchased`, `ticket_refunded` and `ticket_transferred`.
         ledger: { type: integer, minimum: 0 }
         timestamp: { type: string, description: Ledger close time (ISO 8601). }
         tx_hash: { type: string }

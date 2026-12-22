@@ -11,6 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GET /api/events/:id/tickets/:ticketId/owner-history` — every transfer of one
+  ticket, oldest first (`from`, `to`, `ledger`, `timestamp`, `tx_hash`), read
+  from the indexer, so clients no longer decode `ticket_transferred` events
+  by hand.
+- `ticket_transferred` is a seventh `type` on `GET /api/activity`, so transfers
+  appear in the platform-wide feed and `?type=ticket_transferred` filters to
+  them. Each transfer's `address` is the recipient (the new owner); it carries
+  `ticket_id` and no `amount`.
 - `GET /api/events/:id/budget-total` — the sum of every active budget line's
   amount, with removed lines excluded, so clients no longer sum the
   `/budget-lines` array themselves.

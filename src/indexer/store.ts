@@ -26,6 +26,14 @@ export interface ActivityRow {
   txHash: string;
 }
 
+export interface TicketTransferRow {
+  from: string;
+  to: string;
+  ledger: number;
+  ledgerClosedAt: string;
+  txHash: string;
+}
+
 export interface RefundActivityRow extends ActivityRow {
   type: "ticket" | "sponsorship";
 }
@@ -37,6 +45,7 @@ export const FEED_EVENT_TYPES = [
   "funds_released",
   "ticket_refunded",
   "sponsorship_refunded",
+  "ticket_transferred",
 ] as const;
 
 export type FeedEventType = (typeof FEED_EVENT_TYPES)[number];
@@ -184,6 +193,11 @@ export function openIndexerDb(path: string) {
            amount, NULL AS ticketId,
            ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
       FROM sponsorship_refunded
+    UNION ALL
+    SELECT 'ticket_transferred' AS type, event_id AS eventId, "to" AS address,
+           NULL AS amount, ticket_id AS ticketId,
+           ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash, id
+      FROM ticket_transferred
   `;
   const listRecentActivityStmt = db.prepare(`
     SELECT * FROM (${feedUnionSql})
@@ -203,8 +217,17 @@ export function openIndexerDb(path: string) {
       (SELECT COUNT(*) FROM ticket_purchased) +
       (SELECT COUNT(*) FROM funds_released) +
       (SELECT COUNT(*) FROM ticket_refunded) +
-      (SELECT COUNT(*) FROM sponsorship_refunded)
+      (SELECT COUNT(*) FROM sponsorship_refunded) +
+      (SELECT COUNT(*) FROM ticket_transferred)
     AS total
+  `);
+
+  // A ticket's full transfer history, oldest first. Only the current owner is
+  // on-chain; every earlier hop exists only as a ticket_transferred event.
+  const listTicketTransfersStmt = db.prepare(`
+    SELECT "from", "to", ledger, ledger_closed_at AS ledgerClosedAt, tx_hash AS txHash
+      FROM ticket_transferred WHERE event_id = @event_id AND ticket_id = @ticket_id
+    ORDER BY ledger ASC, id ASC
   `);
 
   const sumSponsoredStmt = db.prepare(`SELECT amount FROM sponsored`);
@@ -292,6 +315,10 @@ export function openIndexerDb(path: string) {
 
     listRefundsByAddress(address: string, limit: number, offset: number): RefundActivityRow[] {
       return listRefundsByAddressStmt.all({ address, limit, offset }) as RefundActivityRow[];
+    },
+
+    listTicketTransfers(eventId: number, ticketId: number): TicketTransferRow[] {
+      return listTicketTransfersStmt.all({ event_id: eventId, ticket_id: ticketId }) as TicketTransferRow[];
     },
 
     listRecentActivity(limit: number, offset: number, filter: FeedFilter = {}): FeedRow[] {

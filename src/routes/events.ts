@@ -374,6 +374,43 @@ router.get(
   }
 );
 
+// Every transfer of one ticket, oldest first. The contract only knows the
+// current owner, so the earlier hops come from the indexer's ticket_transferred
+// rows. Same caching as /refunds: an ended or cancelled event is immutable.
+router.get(
+  "/:id/tickets/:ticketId/owner-history",
+  validateEventId,
+  async (req: Request, res: Response) => {
+    const ticketId = req.params.ticketId as string;
+    if (!isU32(ticketId)) {
+      res.status(400).json({ error: "ticket id must be a non-negative integer" });
+      return;
+    }
+    const eventId = Number(req.params.id);
+    const rawEvent = await simulateContractCall("get_event", u32(req.params.id as string));
+    const status = serializeEvent(rawEvent).status;
+
+    const rows = getIndexerDb().listTicketTransfers(eventId, Number(ticketId));
+    const body = {
+      event_id: eventId,
+      ticket_id: Number(ticketId),
+      data: rows.map((row) => ({
+        from: row.from,
+        to: row.to,
+        ledger: row.ledger,
+        timestamp: row.ledgerClosedAt,
+        tx_hash: row.txHash,
+      })),
+    };
+    setEventCacheControl(res, status);
+    if (status === "Ended" || status === "Cancelled") {
+      sendImmutableJson(req, res, body);
+    } else {
+      res.json(body);
+    }
+  }
+);
+
 // Every ticket this address has ever bought or received by transfer for this
 // event (a history, not a live "currently owned" list — see get_tickets_by_owner
 // in the contract). Lets a client avoid scanning every ticket of every event

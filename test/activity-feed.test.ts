@@ -1,7 +1,8 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { nativeToScVal } from "@stellar/stellar-sdk";
 import { openIndexerDb, type IndexerDb } from "../src/indexer/store";
-import { fixtures, ORGANIZER, SPONSOR, BUYER, RECIPIENT } from "./indexer/fixtures";
+import { fixtures, makeEvent, ORGANIZER, SPONSOR, BUYER, RECIPIENT } from "./indexer/fixtures";
 
 vi.mock("../src/lib/stellar", () => ({
   simulateContractCall: vi.fn(),
@@ -100,6 +101,46 @@ describe("GET /api/activity", () => {
         ledger: 1000,
         timestamp: "2026-01-01T00:00:00Z",
         tx_hash: "tx-s1",
+      },
+    ]);
+  });
+
+  it("keeps ticket_id 0 in a ticket_purchased row instead of omitting it", async () => {
+    indexerDb.applyPage(
+      [
+        makeEvent(
+          {
+            name: "ticket_purchased",
+            topicFields: [nativeToScVal(0, { type: "u32" }), nativeToScVal(BUYER, { type: "address" })],
+            data: { ticket_id: 0, tier_index: 0, price: 50_000_000n },
+          },
+          { id: "t0" }
+        ),
+      ],
+      "c",
+      1000
+    );
+
+    const res = await request(app).get("/api/activity");
+
+    expect(res.body.data[0]).toHaveProperty("ticket_id", 0);
+  });
+
+  it("adds ticket transfers as their own type, addressed to the recipient", async () => {
+    indexerDb.applyPage([fixtures.ticketTransferred({ id: "x1", ledger: 1001 })], "c", 1001);
+
+    const res = await request(app).get("/api/activity");
+
+    expect(res.body.total).toBe(1);
+    expect(res.body.data).toEqual([
+      {
+        type: "ticket_transferred",
+        event_id: 0,
+        address: RECIPIENT,
+        ticket_id: 3,
+        ledger: 1001,
+        timestamp: "2026-01-01T00:00:00Z",
+        tx_hash: "tx-x1",
       },
     ]);
   });

@@ -1,5 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { serializeBigInt, serializeBudgetLine, serializeEvent } from "../src/lib/serialize";
+import {
+  serializeBigInt,
+  serializeBudgetLine,
+  serializeEvent,
+  serializeOrganizerStats,
+  serializePayout,
+} from "../src/lib/serialize";
+
+describe("serializePayout", () => {
+  it("keeps a line_id of 0 as the number 0, not null or omitted", () => {
+    const payout = serializePayout(0, {
+      recipient: "GRECIPIENT",
+      amount: 25_000_000n,
+      line_id: 0n,
+      memo: "Venue hire",
+      timestamp: 1_760_000_000n,
+      receipt_hash: null,
+      receipt_uri: null,
+    });
+
+    expect(payout.line_id).toBe(0);
+    expect(JSON.parse(JSON.stringify(payout))).toHaveProperty("line_id", 0);
+  });
+});
 
 describe("serializeBudgetLine", () => {
   it("distinguishes a removed line from a real zero-released line", () => {

@@ -31,7 +31,8 @@ function parseTypeFilter(raw: unknown): TypeFilter {
 }
 
 // Platform-wide feed of what's happened across every event — events
-// created, sponsorships, ticket sales, payouts, and refunds — newest
+// created, sponsorships, ticket sales, payouts, refunds, and ticket
+// transfers — newest
 // first, read from the indexer the same as /api/addresses/:address/activity.
 router.get("/", async (req: Request, res: Response) => {
   const page = parsePagination(req.query);
