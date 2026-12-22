@@ -212,6 +212,60 @@ describe("GET /api/events", () => {
     expect(res.body.map((e: { name: string }) => e.name)).toEqual(["Sooner", "Later"]);
     expect(res.body[0]).toMatchObject({ id: 1, status: "Active" });
   });
+
+  it("respects ?sort=date with pagination without double-fetching", async () => {
+    const events = [
+      rawEvent({ name: "Fourth", date_unix: 4_000n }),
+      rawEvent({ name: "First", date_unix: 1_000n }),
+      rawEvent({ name: "Third", date_unix: 3_000n }),
+      rawEvent({ name: "Second", date_unix: 2_000n }),
+    ];
+    mockCalls({
+      event_count: () => events.length,
+      get_event: (arg) => {
+        const id = (arg as { u32: () => number }).u32();
+        return events[id];
+      },
+    });
+
+    const res = await request(app).get("/api/events?sort=date&limit=2&offset=1");
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(4);
+    expect(res.body.limit).toBe(2);
+    expect(res.body.offset).toBe(1);
+    expect(res.body.data.map((e: { name: string }) => e.name)).toEqual(["Second", "Third"]);
+
+    const getEventCalls = simulateContractCall.mock.calls.filter(([fn]) => fn === "get_event");
+    expect(getEventCalls).toHaveLength(events.length);
+  });
+
+  it("respects ?sort=goal with pagination without double-fetching", async () => {
+    const events = [
+      rawEvent({ name: "Small", funding_goal: 100n }),
+      rawEvent({ name: "Huge", funding_goal: 1_000n }),
+      rawEvent({ name: "Medium", funding_goal: 300n }),
+      rawEvent({ name: "Large", funding_goal: 600n }),
+    ];
+    mockCalls({
+      event_count: () => events.length,
+      get_event: (arg) => {
+        const id = (arg as { u32: () => number }).u32();
+        return events[id];
+      },
+    });
+
+    const res = await request(app).get("/api/events?sort=goal&limit=2&offset=1");
+
+    expect(res.status).toBe(200);
+    expect(res.body.total).toBe(4);
+    expect(res.body.limit).toBe(2);
+    expect(res.body.offset).toBe(1);
+    expect(res.body.data.map((e: { name: string }) => e.name)).toEqual(["Large", "Medium"]);
+
+    const getEventCalls = simulateContractCall.mock.calls.filter(([fn]) => fn === "get_event");
+    expect(getEventCalls).toHaveLength(events.length);
+  });
 });
 
 describe("GET /api/events/count", () => {
