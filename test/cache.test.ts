@@ -54,6 +54,16 @@ describe("memoizeAsync", () => {
     expect(fn).toHaveBeenCalledTimes(1);
   });
 
+  it("deduplicates 10 concurrent identical requests against a cold cache", async () => {
+    const { fn, cached } = setup();
+
+    const results = await Promise.all(Array.from({ length: 10 }, () => cached(7)));
+
+    expect(results).toEqual(Array(10).fill(14));
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(cached.stats()).toMatchObject({ hits: 9, misses: 1, size: 1 });
+  });
+
   it("does not cache failures by default", async () => {
     let calls = 0;
     const flaky = memoizeAsync(

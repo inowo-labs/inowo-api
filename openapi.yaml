@@ -108,11 +108,12 @@ paths:
       description: |
         With neither `limit` nor `offset`, returns a bare array of every
         event, one RPC read per event (plus one for `event_count`) — so this
-        is rate-limited more tightly than other endpoints. Sending either
-        parameter switches to a page: ids are sequential, so an unsorted page
-        reads only its own events. `sort` still needs every event, so a
-        sorted page reads them all and slices afterwards. Unsorted results
-        are in event-id order.
+        is rate-limited more tightly than other endpoints, and returns `400`
+        once `event_count` exceeds `MAX_UNPAGINATED_EVENTS` (default `200`).
+        Sending either parameter switches to a page: ids are sequential, so an
+        unsorted page reads only its own events. `sort` still needs every
+        event, so a sorted page reads them all and slices afterwards. Unsorted
+        results are in event-id order.
       operationId: listEvents
       parameters:
         - name: sort
@@ -143,7 +144,9 @@ paths:
                     items: { $ref: "#/components/schemas/Event" }
                   - $ref: "#/components/schemas/EventPage"
         "400":
-          description: limit or offset is out of range or not an integer
+          description: >-
+            limit or offset is out of range or not an integer, or the
+            unpaginated event count exceeds MAX_UNPAGINATED_EVENTS
           content:
             application/json:
               schema: { $ref: "#/components/schemas/ErrorResponse" }

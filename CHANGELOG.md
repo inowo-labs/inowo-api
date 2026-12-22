@@ -45,7 +45,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Nothing yet.
+- `GET /api/events` without `?limit=` or `?offset=` now returns `400` when
+  `event_count` exceeds `MAX_UNPAGINATED_EVENTS` (default `200`), requiring
+  clients to paginate large event lists.
 
 ### Breaking changes
 

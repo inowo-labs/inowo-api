@@ -2,6 +2,7 @@ import { Router, Request, Response } from "express";
 import { Address, StrKey, xdr } from "@stellar/stellar-sdk";
 import rateLimit from "express-rate-limit";
 import { simulateContractCall } from "../lib/stellar";
+import config from "../lib/config";
 import { getIndexerDb } from "../lib/indexerDb";
 import { idRange, parsePagination } from "../lib/pagination";
 import { serializeBigInt, serializeBudgetLine, serializeEvent, serializePayout } from "../lib/serialize";
@@ -45,6 +46,13 @@ router.get("/", eventsListLimiter, async (req: Request, res: Response) => {
   }
 
   const count = Number(await simulateContractCall("event_count"));
+  if (!page.paginated && count > config.maxUnpaginatedEvents) {
+    res.status(400).json({
+      error: `Too many events (${count}) for an unpaginated response; pass ?limit= and ?offset= to paginate (max ${config.maxUnpaginatedEvents}).`,
+    });
+    return;
+  }
+
   const { sort } = req.query;
   const sorted = sort === "date" || sort === "goal";
 
