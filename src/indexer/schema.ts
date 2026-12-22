@@ -186,4 +186,27 @@ CREATE TABLE IF NOT EXISTS tier_updated (
   tier_index INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS tier_updated_event_id ON tier_updated(event_id);
+
+CREATE TABLE IF NOT EXISTS tier_added (
+  id TEXT PRIMARY KEY,
+  ledger INTEGER NOT NULL,
+  ledger_closed_at TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  event_id INTEGER NOT NULL,
+  tier_index INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS tier_added_event_id ON tier_added(event_id);
+
+CREATE TABLE IF NOT EXISTS event_details_updated (
+  id TEXT PRIMARY KEY,
+  ledger INTEGER NOT NULL,
+  ledger_closed_at TEXT NOT NULL,
+  tx_hash TEXT NOT NULL,
+  event_id INTEGER NOT NULL,
+  name TEXT NOT NULL,
+  description TEXT NOT NULL,
+  venue TEXT NOT NULL,
+  date_unix INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS event_details_updated_event_id ON event_details_updated(event_id);
 `;

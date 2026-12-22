@@ -144,6 +144,22 @@ export const fixtures = {
     makeEvent({ name: "budget_line_removed", topicFields: [u32(0)], data: { line_id: 0 } }, overrides),
   tierUpdated: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
     makeEvent({ name: "tier_updated", topicFields: [u32(0)], data: { tier_index: 1 } }, overrides),
+  tierAdded: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
+    makeEvent({ name: "tier_added", topicFields: [u32(0)], data: { tier_index: 2 } }, overrides),
+  eventDetailsUpdated: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
+    makeEvent(
+      {
+        name: "event_details_updated",
+        topicFields: [u32(0)],
+        data: {
+          name: "Lagos Tech Meetup",
+          description: "Monthly meetup",
+          venue: "Yaba",
+          date_unix: 1_800_000_000n,
+        },
+      },
+      overrides
+    ),
   unrecognised: (overrides?: Partial<SorobanRpc.Api.EventResponse>) =>
     makeEvent({ name: "some_future_event", topicFields: [u32(0)], data: { x: 1 } }, overrides),
 };

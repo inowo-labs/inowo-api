@@ -115,6 +115,26 @@ describe("decodeEvent", () => {
     });
   });
 
+  it("decodes tier_added", () => {
+    expect(decodeEvent(fixtures.tierAdded())).toEqual({
+      table: "tier_added",
+      columns: { event_id: 0, tier_index: 2 },
+    });
+  });
+
+  it("decodes event_details_updated", () => {
+    expect(decodeEvent(fixtures.eventDetailsUpdated())).toEqual({
+      table: "event_details_updated",
+      columns: {
+        event_id: 0,
+        name: "Lagos Tech Meetup",
+        description: "Monthly meetup",
+        venue: "Yaba",
+        date_unix: 1_800_000_000,
+      },
+    });
+  });
+
   it("returns null for an event type it doesn't recognise, instead of throwing", () => {
     expect(decodeEvent(fixtures.unrecognised())).toBeNull();
   });
@@ -136,6 +156,8 @@ describe("decodeEvent", () => {
       "receipt_attached",
       "budget_line_removed",
       "tier_updated",
+      "tier_added",
+      "event_details_updated",
     ];
     expect([...KNOWN_EVENT_TABLES].sort()).toEqual([...covered].sort());
   });

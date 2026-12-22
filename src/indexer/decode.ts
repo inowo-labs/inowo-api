@@ -98,6 +98,17 @@ const DECODERS: Record<string, Decoder> = {
     event_id: Number(topics[1]),
     tier_index: Number(data.tier_index),
   }),
+  tier_added: (topics, data) => ({
+    event_id: Number(topics[1]),
+    tier_index: Number(data.tier_index),
+  }),
+  event_details_updated: (topics, data) => ({
+    event_id: Number(topics[1]),
+    name: String(data.name),
+    description: String(data.description),
+    venue: String(data.venue),
+    date_unix: Number(data.date_unix),
+  }),
 };
 
 export const KNOWN_EVENT_TABLES = Object.keys(DECODERS);
