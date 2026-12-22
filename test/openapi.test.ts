@@ -127,3 +127,13 @@ describe("GET /openapi.yaml", () => {
     expect(parse(res.text)).toEqual(parse(loadOpenApiSpec().yaml));
   });
 });
+
+describe("loadOpenApiSpec caching", () => {
+  it("caches the parsed spec after the first load", () => {
+    const first = loadOpenApiSpec();
+    const second = loadOpenApiSpec();
+
+    expect(first).toBe(second);
+    expect(first.json).toBe(second.json);
+  });
+});
