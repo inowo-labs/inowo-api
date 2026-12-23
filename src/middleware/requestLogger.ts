@@ -20,8 +20,10 @@ export function requestLogger(
   } as Response["writeHead"];
 
   res.on("finish", () => {
+    const requestId = (res.locals as { requestId?: string }).requestId;
+    const suffix = requestId ? ` req=${requestId}` : "";
     logger.info(
-      `${req.method} ${req.originalUrl} ${res.statusCode} — ${elapsedMs().toFixed(1)}ms`
+      `${req.method} ${req.originalUrl} ${res.statusCode} — ${elapsedMs().toFixed(1)}ms${suffix}`
     );
   });
 

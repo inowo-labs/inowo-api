@@ -187,6 +187,13 @@ Errors are always JSON: `{ "error": "<message>" }`, plus `code` when the contrac
 | `502` | The Soroban RPC endpoint could not be reached |
 | `504` | The Soroban RPC call timed out |
 
+If the Soroban RPC upstream is degraded or down, follow
+[docs/INCIDENT_RPC_DOWN.md](./docs/INCIDENT_RPC_DOWN.md) — confirming the
+cause via `/health` and `/ready`, what to tell users, and switching to a
+backup RPC endpoint (`STELLAR_RPC_URL_FALLBACK`). Every response also carries
+an `X-Request-Id` header matching the `req=` field on that request's log
+lines, for correlating a reported response to its logs.
+
 ## Open for contributors
 
 How to set up, work test-first, and — most importantly — record observable API

@@ -83,6 +83,26 @@ describe("security headers", () => {
   });
 });
 
+describe("request IDs", () => {
+  it("returns an X-Request-Id header on successful responses", async () => {
+    const res = await request(app).get("/health");
+
+    expect(res.status).toBe(200);
+    expect(res.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+  });
+
+  it("returns an X-Request-Id header on error responses too, unique per request", async () => {
+    const notFound = await request(app).get("/api/nonexistent");
+    const badRequest = await request(app).get("/api/addresses/not-an-address/activity");
+
+    expect(notFound.status).toBe(404);
+    expect(badRequest.status).toBe(400);
+    expect(notFound.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(badRequest.headers["x-request-id"]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(badRequest.headers["x-request-id"]).not.toBe(notFound.headers["x-request-id"]);
+  });
+});
+
 describe("rate-limit headers", () => {
   // Rate-limit headers should be present on all responses, not just when limited
   it("includes rate-limit headers on a normal response", async () => {

@@ -9,6 +9,7 @@ import {
 } from "@stellar/stellar-sdk";
 import { memoizeAsync } from "./cache";
 import config from "./config";
+import { warnIfSlowRpcCall, withRpcFallback } from "./rpcResilience";
 import {
   ContractError,
   ContractErrorCode,
@@ -18,6 +19,9 @@ import {
 } from "./errors";
 
 export const rpcServer = new SorobanRpc.Server(config.stellarRpcUrl);
+export const rpcFallbackServer = config.stellarRpcUrlFallback
+  ? new SorobanRpc.Server(config.stellarRpcUrlFallback)
+  : undefined;
 const contract = new Contract(config.contractId);
 
 // Dummy source — simulation does not require a funded account.
@@ -40,6 +44,27 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   }
 }
 
+// One simulation attempt against a single RPC server. Slow-but-successful
+// calls warn here too — they are invisible otherwise.
+async function attemptSimulation(
+  server: SorobanRpc.Server,
+  funcName: string,
+  tx: Parameters<SorobanRpc.Server["simulateTransaction"]>[0]
+): Promise<SorobanRpc.Api.SimulateTransactionResponse> {
+  const startedAt = Date.now();
+  try {
+    const sim = await withTimeout(server.simulateTransaction(tx), TIMEOUT_MS);
+    warnIfSlowRpcCall(funcName, startedAt, config.rpcSlowCallMs);
+    return sim;
+  } catch (err) {
+    warnIfSlowRpcCall(funcName, startedAt, config.rpcSlowCallMs);
+    if (err instanceof RpcTimeoutError) throw err;
+    throw new RpcUnavailableError(
+      `RPC request failed: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
+}
+
 async function simulateUncached(
   funcName: string,
   ...args: xdr.ScVal[]
@@ -52,15 +77,12 @@ async function simulateUncached(
     .setTimeout(30)
     .build();
 
-  let sim: SorobanRpc.Api.SimulateTransactionResponse;
-  try {
-    sim = await withTimeout(rpcServer.simulateTransaction(tx), TIMEOUT_MS);
-  } catch (err) {
-    if (err instanceof RpcTimeoutError) throw err;
-    throw new RpcUnavailableError(
-      `RPC request failed: ${err instanceof Error ? err.message : String(err)}`
-    );
-  }
+  // Primary first; only a timeout / unavailability error retries the same
+  // simulation once against the fallback endpoint, if one is configured.
+  const sim = await withRpcFallback(
+    () => attemptSimulation(rpcServer, funcName, tx),
+    rpcFallbackServer ? () => attemptSimulation(rpcFallbackServer, funcName, tx) : undefined
+  );
 
   if (!SorobanRpc.Api.isSimulationSuccess(sim)) {
     const message = (sim as SorobanRpc.Api.SimulateTransactionErrorResponse).error;
