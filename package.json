@@ -14,7 +14,8 @@
     "start:indexer": "node dist/indexer/run.js",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.test.json",
-    "lint": "eslint src"
+    "lint": "eslint src",
+    "format:check": "eslint src test eslint.config.mjs"
   },
   "keywords": [],
   "author": "",

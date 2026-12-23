@@ -24,12 +24,26 @@ npm run dev               # http://localhost:3001
 4. Before opening a PR, run:
 
 ```bash
+npm run format:check  # eslint over src, tests and the eslint config
 npm run typecheck   # tsc --noEmit over src and tests
 npm test           # vitest run — RPC is mocked, no network needed
 npm run build
 ```
 
 5. Reference the issue number in your PR description (e.g. "Closes #184").
+
+## Review expectations
+
+- **One issue per PR.** If a change needs a second issue's worth of work
+  (a route plus its indexer backfill, say), that second piece gets its own
+  issue and its own PR — reviewers can then verify each requirement in
+  isolation.
+- **Tests reviewed first.** Reviewers read the test before the
+  implementation: if the test doesn't fail for the reason the issue
+  describes, the PR isn't done even when it's green.
+- **Docs stay in sync.** A change to observable behaviour is expected to
+  carry its `openapi.yaml`, README, and `CHANGELOG.md` updates in the same
+  PR, as described above — that's part of review, not follow-up work.
 
 ## Keeping the changelog
 
