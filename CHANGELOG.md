@@ -11,6 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Request IDs: every response returns its request's ID as an `X-Request-Id`
+  header, and every log line for that request (access log and error logs)
+  ends with the same `req=<id>`, so a reported response maps straight to its
+  log lines.
+- `STELLAR_RPC_URL_FALLBACK` — an optional backup Soroban RPC endpoint,
+  retried once when the primary simulation times out or cannot be reached;
+  unset, the primary-only behavior is unchanged.
+- Slow-RPC warnings: any RPC simulation taking at least `RPC_SLOW_MS`
+  (default 3000ms) logs a warning even when it eventually succeeds, making
+  slow-but-working upstream degradation visible before it fails outright.
+- `docs/INCIDENT_RPC_DOWN.md` — an on-call runbook for a Soroban RPC
+  upstream outage: confirming the cause via `/health` / `/ready` and logs,
+  what to tell users, and switching to a backup RPC endpoint.
 - `GET /ready` — an orchestration readiness probe distinct from `/health`: it
   makes one lightweight live call against the Soroban RPC endpoint and one read
   against the indexer db, returning `200` only when both answer and `503` with

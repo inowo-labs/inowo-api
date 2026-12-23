@@ -19,6 +19,12 @@ export function errorHandler(
   res: Response,
   _next: NextFunction
 ): void {
+  // Ties an error's log line back to the same request ID the client received
+  // in X-Request-Id, so a reported response maps straight to its logs.
+  const requestId = (res.locals as { requestId?: string }).requestId;
+  const suffix = requestId ? ` req=${requestId}` : "";
+  const log = (message: string) => console.error(`${message}${suffix}`);
+
   if (err instanceof ContractError) {
     const notFound = NOT_FOUND_MESSAGES[err.code];
     if (notFound) {
@@ -30,18 +36,18 @@ export function errorHandler(
   }
 
   if (err instanceof RpcTimeoutError) {
-    console.error(err.message);
+    log(err.message);
     res.status(504).json({ error: "upstream RPC timed out" });
     return;
   }
 
   if (err instanceof RpcUnavailableError) {
-    console.error(err.message);
+    log(err.message);
     res.status(502).json({ error: "upstream RPC unavailable" });
     return;
   }
 
   // Unexpected failures can carry RPC diagnostics; log them, never return them.
-  console.error(err instanceof Error ? (err.stack ?? err.message) : err);
+  log(err instanceof Error ? (err.stack ?? err.message) : String(err));
   res.status(500).json({ error: "internal server error" });
 }

@@ -20,6 +20,8 @@ export function requestLogger(
   } as Response["writeHead"];
 
   res.on("finish", () => {
+    const requestId = (res.locals as { requestId?: string }).requestId;
+    const suffix = requestId ? ` req=${requestId}` : "";
     // LOG_FORMAT=json emits one machine-parseable object per request for log
     // aggregation; any other value (including unset) keeps the text line.
     if (process.env.LOG_FORMAT === "json") {
@@ -37,7 +39,7 @@ export function requestLogger(
     }
 
     logger.info(
-      `${req.method} ${req.originalUrl} ${res.statusCode} — ${elapsedMs().toFixed(1)}ms`
+      `${req.method} ${req.originalUrl} ${res.statusCode} — ${elapsedMs().toFixed(1)}ms${suffix}`
     );
   });
 

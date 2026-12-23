@@ -12,6 +12,7 @@ import { getIndexerDb } from "./lib/indexerDb";
 import { loadOpenApiSpec } from "./lib/openapi";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";
+import { requestId } from "./middleware/requestId";
 import { setDefaultGetCacheControl } from "./middleware/cacheControl";
 
 const DOCS_PAGE = `<!doctype html>
@@ -74,6 +75,7 @@ export function createApp() {
   );
   app.use(express.json());
   app.use(limiter);
+  app.use(requestId);
   app.use(requestLogger);
   app.use(setDefaultGetCacheControl);
 
