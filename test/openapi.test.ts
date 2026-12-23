@@ -69,6 +69,126 @@ function liveRoutes(): string[] {
   return [...appRoutes, ...routerRoutes].map(toOpenApiPath);
 }
 
+type SpecNode = Record<string, unknown>;
+
+function asObject(value: unknown): SpecNode | undefined {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+    ? (value as SpecNode)
+    : undefined;
+}
+
+/** Resolves a local `#/components/...` pointer inside the parsed spec. */
+function resolveRef(ref: string, spec: SpecNode): unknown {
+  if (!ref.startsWith("#/")) return undefined;
+  return ref.slice(2).split("/").reduce<unknown>(
+    (current, key) => asObject(current)?.[key],
+    spec
+  );
+}
+
+/**
+ * Yields every object reachable from `node`, following local `$ref`s once so
+ * a path's inline schema, the component schema it points at, and that
+ * schema's own references are all visited. A shared `seen` set stops the
+ * follow-able graph from looping.
+ */
+function specObjects(node: unknown, spec: SpecNode, seen: Set<unknown>): SpecNode[] {
+  if (node === null || typeof node !== "object" || seen.has(node)) return [];
+  seen.add(node);
+
+  const objects: SpecNode[] = [];
+  if (Array.isArray(node)) {
+    for (const item of node) objects.push(...specObjects(item, spec, seen));
+    return objects;
+  }
+
+  const obj = node as SpecNode;
+  objects.push(obj);
+
+  const ref = obj.$ref;
+  if (typeof ref === "string") {
+    objects.push(...specObjects(resolveRef(ref, spec), spec, seen));
+  }
+  for (const value of Object.values(obj)) {
+    objects.push(...specObjects(value, spec, seen));
+  }
+  return objects;
+}
+
+/**
+ * Collects parameter usages — objects sitting inside a `parameters` array —
+ * rather than every object that happens to have `name` and `in` keys, so the
+ * shared `EventId` definition under `components.parameters` is not itself
+ * judged against the rule it defines.
+ */
+function parameterObjects(
+  node: unknown,
+  parentKey: string | null,
+  spec: SpecNode,
+  seen: Set<unknown>
+): SpecNode[] {
+  if (node === null || typeof node !== "object" || seen.has(node)) return [];
+  seen.add(node);
+
+  if (Array.isArray(node)) {
+    return node.flatMap((item) => parameterObjects(item, parentKey, spec, seen));
+  }
+
+  const obj = node as SpecNode;
+  const found: SpecNode[] = parentKey === "parameters" ? [obj] : [];
+
+  const ref = obj.$ref;
+  if (typeof ref === "string") {
+    found.push(...parameterObjects(resolveRef(ref, spec), null, spec, seen));
+  }
+  for (const [key, value] of Object.entries(obj)) {
+    found.push(...parameterObjects(value, key, spec, seen));
+  }
+  return found;
+}
+
+/** Every `[name, propertySchema]` pair in any schema the spec defines. */
+function specProperties(spec: SpecNode): [string, unknown][] {
+  const pairs: [string, unknown][] = [];
+  for (const obj of specObjects(spec, spec, new Set())) {
+    const properties = asObject(obj.properties);
+    if (!properties) continue;
+    for (const [name, property] of Object.entries(properties)) pairs.push([name, property]);
+  }
+  return pairs;
+}
+
+/** True when a property schema is the shared Stroops schema, directly or via allOf. */
+function referencesStroops(property: unknown): boolean {
+  const schema = asObject(property);
+  if (!schema) return false;
+  if (schema.$ref === "#/components/schemas/Stroops") return true;
+  return (
+    Array.isArray(schema.allOf) &&
+    schema.allOf.some(
+      (entry) => asObject(entry)?.$ref === "#/components/schemas/Stroops"
+    )
+  );
+}
+
+function queryParam(path: SpecNode, name: string): SpecNode | undefined {
+  const get = asObject(path.get);
+  const parameters = get?.parameters;
+  if (!Array.isArray(parameters)) return undefined;
+  for (const parameter of parameters) {
+    const obj = asObject(parameter);
+    if (obj?.name === name) return obj;
+  }
+  return undefined;
+}
+
+function schemaProperties(spec: SpecNode, schemaName: string): SpecNode {
+  const schema = asObject(
+    asObject(asObject(spec.components)?.schemas)?.[schemaName]
+  );
+  return (asObject(schema?.properties) ?? {}) as SpecNode;
+}
+
 function specRoutes(spec: { paths: Record<string, Record<string, unknown>> }): string[] {
   const methods = ["get", "post", "put", "patch", "delete"];
   return Object.entries(spec.paths).flatMap(([path, operations]) =>
@@ -105,6 +225,98 @@ describe("openapi.yaml", () => {
         expect(schema.required, `${name} should list its required fields`).toBeDefined();
       }
     }
+  });
+
+  // Monetary fields are decimal strings because i128 overflows JavaScript's
+  // safe integer range, so the whole spec must share the one Stroops schema
+  // rather than re-deriving "string, maybe pattern" inline. Tier `remaining`
+  // (tickets left) and `total_events` (a count) are numbers, deliberately
+  // outside the amount-like pattern below.
+  it("uses the shared Stroops schema for every amount-like field", () => {
+    const spec = parse(loadOpenApiSpec().yaml) as unknown as SpecNode;
+    const amountLike =
+      /amount|balance|funding_goal|price|released|budget|total_(?!events)/;
+
+    const offenders = specProperties(spec)
+      .filter(([name]) => amountLike.test(name))
+      .filter(([, property]) => !referencesStroops(property))
+      .map(([name]) => name);
+
+    expect(offenders, "amount-like fields not referencing #/components/schemas/Stroops").toEqual(
+      []
+    );
+  });
+
+  it("defines every id path parameter as the shared EventId and every address-like parameter as StellarAddress", () => {
+    const spec = parse(loadOpenApiSpec().yaml) as unknown as SpecNode;
+    // Address-bearing parameter names across the spec: the {address} path
+    // segments plus the `owner` query filter, which is also a Stellar key.
+    const addressLike = new Set(["address", "owner", "organizer", "sponsor", "recipient"]);
+    const offenders: string[] = [];
+
+    for (const usage of parameterObjects(spec, null, spec, new Set())) {
+      // A `$ref` usage carries no name of its own — resolve it to judge the
+      // parameter it points at; an inline definition is judged as written.
+      const target = typeof usage.$ref === "string" ? asObject(resolveRef(usage.$ref, spec)) : undefined;
+      const effective = target ?? usage;
+      const name = effective.name;
+      const location = effective.in;
+      if (typeof name !== "string" || typeof location !== "string") continue;
+
+      if (location === "path" && name === "id" && usage.$ref !== "#/components/parameters/EventId") {
+        offenders.push(`id path parameter not referencing #/components/parameters/EventId`);
+      }
+      if (
+        addressLike.has(name) &&
+        asObject(effective.schema)?.$ref !== "#/components/schemas/StellarAddress"
+      ) {
+        offenders.push(`${location} parameter "${name}" not referencing #/components/schemas/StellarAddress`);
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
+  it("carries realistic examples on the five highest-traffic routes", () => {
+    const spec = parse(loadOpenApiSpec().yaml) as unknown as SpecNode;
+    const paths = (spec.paths ?? {}) as Record<string, SpecNode>;
+
+    // Request side: the pagination and filter parameters render their example
+    // in Swagger UI's "Try it out" form.
+    expect(queryParam(paths["/api/events"], "limit")?.example).toBeTypeOf("number");
+    expect(queryParam(paths["/api/events"], "offset")?.example).toBeTypeOf("number");
+    expect(
+      queryParam(paths["/api/addresses/{address}/activity"], "address")?.example
+    ).toBeTypeOf("string");
+
+    // Response side: the schemas these routes return spell out what real data
+    // looks like, not just its types.
+    const event = schemaProperties(spec, "Event");
+    expect(event.name?.example).toBeTypeOf("string");
+    expect(event.venue?.example).toBeTypeOf("string");
+    expect(event.description?.example).toBeTypeOf("string");
+    expect(event.date_unix?.example).toBeTypeOf("number");
+
+    const balanceSchema = asObject(
+      asObject(
+        asObject(
+          asObject(asObject(paths["/api/events/{id}/balance"]?.get)?.responses)?.["200"]
+        )?.content
+      )?.["application/json"]
+    )?.schema;
+    expect(
+      asObject(asObject(asObject(balanceSchema)?.properties)?.event_id)?.example
+    ).toBeTypeOf("number");
+    expect(asObject(asObject(asObject(spec.components)?.schemas)?.Stroops)?.example).toBeTypeOf(
+      "string"
+    );
+
+    const activityItem = schemaProperties(spec, "ActivityItem");
+    expect(activityItem.event_id?.example).toBeTypeOf("number");
+    expect(activityItem.tx_hash?.example).toBeTypeOf("string");
+
+    const platformStats = schemaProperties(spec, "PlatformStats");
+    expect(platformStats.total_events?.example).toBeTypeOf("number");
   });
 });
 

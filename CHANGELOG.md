@@ -11,6 +11,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `GET /ready` — an orchestration readiness probe distinct from `/health`: it
+  makes one lightweight live call against the Soroban RPC endpoint and one read
+  against the indexer db, returning `200` only when both answer and `503` with
+  a `reason` naming whichever did not.
+- Realistic `example` values across the OpenAPI spec's five highest-traffic
+  routes (events list, single event, event balance, address activity, stats) —
+  request parameters and response schemas now show concrete data in `/docs`.
+- OpenAPI consistency tests: every amount-like response field references the
+  shared `Stroops` schema, and every `id` / address-like parameter references
+  the shared `EventId` / `StellarAddress` definitions, so the spec cannot
+  drift into inline re-definitions.
+
 - `GET /api/events/:id/tickets/:ticketId/owner-history` — every transfer of one
   ticket, oldest first (`from`, `to`, `ledger`, `timestamp`, `tx_hash`), read
   from the indexer, so clients no longer decode `ticket_transferred` events

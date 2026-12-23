@@ -82,6 +82,71 @@ paths:
                       size: { type: integer, minimum: 0 }
                       ttlMs: { type: integer, minimum: 0 }
 
+  /ready:
+    get:
+      tags: [health]
+      summary: Readiness probe — RPC endpoint and indexer db both reachable
+      description: |
+        Unlike `/health`, which reports process state, `/ready` answers whether
+        this instance can serve traffic right now: it makes one lightweight
+        live call against the configured Soroban RPC endpoint and one read
+        against the indexer's SQLite database, and returns `200` only when
+        both answer. Point a load balancer or orchestrator's readiness probe
+        here rather than at `/health`.
+      operationId: getReadiness
+      responses:
+        "200":
+          description: Both dependencies answered the live check.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, checks]
+                properties:
+                  status:
+                    type: string
+                    enum: [ready]
+                    example: ready
+                  checks:
+                    type: object
+                    required: [rpc, indexer_db]
+                    properties:
+                      rpc:
+                        type: string
+                        enum: [ok]
+                        example: ok
+                      indexer_db:
+                        type: string
+                        enum: [ok]
+                        example: ok
+        "503":
+          description: At least one dependency did not answer; `reason` names which.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, checks, reason]
+                properties:
+                  status:
+                    type: string
+                    enum: [unavailable]
+                    example: unavailable
+                  checks:
+                    type: object
+                    required: [rpc, indexer_db]
+                    properties:
+                      rpc:
+                        type: string
+                        enum: [ok, unreachable]
+                        example: unreachable
+                      indexer_db:
+                        type: string
+                        enum: [ok, unreachable]
+                        example: ok
+                  reason:
+                    type: string
+                    example: Soroban RPC endpoint unreachable
+
   /api/events/count:
     get:
       tags: [events]
@@ -118,6 +183,7 @@ paths:
       parameters:
         - name: sort
           in: query
+          example: date
           schema:
             type: string
             enum: [date, goal]
@@ -126,10 +192,12 @@ paths:
             `funding_goal` first. Omit for event-id order.
         - name: limit
           in: query
+          example: 20
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
           description: Sending this or `offset` switches the response to a page.
         - name: offset
           in: query
+          example: 0
           schema: { type: integer, minimum: 0, default: 0 }
       responses:
         "200":
@@ -238,7 +306,10 @@ paths:
                 type: object
                 required: [event_id, balance, funding_goal, total_released]
                 properties:
-                  event_id: { type: integer, minimum: 0 }
+                  event_id:
+                    type: integer
+                    minimum: 0
+                    example: 3
                   balance: { $ref: "#/components/schemas/Stroops" }
                   funding_goal: { $ref: "#/components/schemas/Stroops" }
                   total_released: { $ref: "#/components/schemas/Stroops" }
@@ -665,6 +736,7 @@ paths:
         - name: address
           in: path
           required: true
+          example: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
           schema: { $ref: "#/components/schemas/StellarAddress" }
         - name: limit
           in: query
@@ -744,6 +816,7 @@ paths:
         - name: address
           in: path
           required: true
+          example: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
           schema: { $ref: "#/components/schemas/StellarAddress" }
       responses:
         "200":
@@ -772,6 +845,7 @@ paths:
         - name: address
           in: path
           required: true
+          example: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
           schema: { $ref: "#/components/schemas/StellarAddress" }
         - name: limit
           in: query
@@ -816,6 +890,7 @@ paths:
         - name: address
           in: path
           required: true
+          example: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
           schema: { $ref: "#/components/schemas/StellarAddress" }
       responses:
         "200":
@@ -931,6 +1006,7 @@ components:
       name: id
       in: path
       required: true
+      example: 3
       schema: { type: integer, minimum: 0, maximum: 4294967295 }
       description: Event ID (contract `u32`).
 
@@ -952,6 +1028,7 @@ components:
     EventStatus:
       type: string
       enum: [Active, Ended, Cancelled]
+      example: Active
 
     Event:
       type: object
@@ -969,14 +1046,24 @@ components:
           status,
         ]
       properties:
-        id: { type: integer, minimum: 0 }
+        id:
+          type: integer
+          minimum: 0
+          example: 3
         organizer: { $ref: "#/components/schemas/StellarAddress" }
-        name: { type: string }
-        description: { type: string }
-        venue: { type: string }
+        name:
+          type: string
+          example: Community Build Night
+        description:
+          type: string
+          example: An evening of pairing on open-source tooling, all proceeds to the venue fund.
+        venue:
+          type: string
+          example: Nairobi Tech Hub, Westlands
         date_unix:
           type: integer
           description: Unix timestamp (seconds) of the event date.
+          example: 1735689600
         funding_goal: { $ref: "#/components/schemas/Stroops" }
         funding_deadline:
           type: [integer, "null"]
@@ -984,6 +1071,7 @@ components:
             Unix timestamp (seconds). Past this, anyone can call the
             contract's expire_event if the goal is unmet. Null for an event
             created before this field existed on the deployed contract.
+          example: 1735401600
         balance:
           allOf: [{ $ref: "#/components/schemas/Stroops" }]
           description: Current USDC held in escrow for this event.
@@ -1141,15 +1229,21 @@ components:
       type: object
       required: [event_id, tx_hash]
       properties:
-        event_id: { type: integer, minimum: 0 }
+        event_id:
+          type: integer
+          minimum: 0
+          example: 3
         amount:
           allOf: [{ $ref: "#/components/schemas/Stroops" }]
           description: Present for sections where an amount applies (not `organized`).
         ticket_id:
           type: integer
           minimum: 0
+          example: 0
           description: Present only in `tickets`.
-        tx_hash: { type: string }
+        tx_hash:
+          type: string
+          example: 3ba4fbc1a1d0b2cd9e6f3a9c1e0d3f8c7b6a5d4e3f2c1d0e9f8a7b6c5d4e3f2
 
     FeedItem:
       type: object
@@ -1186,7 +1280,10 @@ components:
       type: object
       required: [total_events, total_sponsored, total_ticket_sales, total_released, total_refunded]
       properties:
-        total_events: { type: integer, minimum: 0 }
+        total_events:
+          type: integer
+          minimum: 0
+          example: 12
         total_sponsored: { $ref: "#/components/schemas/Stroops" }
         total_ticket_sales: { $ref: "#/components/schemas/Stroops" }
         total_released: { $ref: "#/components/schemas/Stroops" }
