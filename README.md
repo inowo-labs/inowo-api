@@ -68,6 +68,10 @@ Both limiters include standard `RateLimit-*` headers in every response, so clien
 
 When a limit is exceeded, the API returns `429 Too Many Requests` with `{ "error": "Too many requests, please try again later." }`.
 
+## Logging
+
+Every request is logged once it finishes. The default output is one plain-text line (`METHOD /path STATUS — N.Nms`); set `LOG_FORMAT=json` to emit one parseable JSON object per request instead (`level`, `timestamp`, `method`, `path`, `status`, `durationMs`), which is what a log aggregation pipeline expects. Any value other than `json`, including leaving the variable unset, keeps the plain-text line.
+
 ## Indexer
 
 A separate worker records every contract event into a local SQLite database, so history that the contract itself can't answer efficiently — "every payout", "everything this address has done" — is a plain SQL query away instead of an unbounded chain scan. `GET /api/events/:id/refunds` and `GET /api/addresses/:address/activity` both read from it instead of the chain.

@@ -23,6 +23,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the shared `EventId` / `StellarAddress` definitions, so the spec cannot
   drift into inline re-definitions.
 
+- `LOG_FORMAT=json` — the request logger emits one parseable JSON object per
+  request (`level`, `timestamp`, `method`, `path`, `status`, `durationMs`)
+  for log aggregation; unset or any other value keeps the existing plain-text
+  request line unchanged.
 - `GET /api/events/:id/tickets/:ticketId/owner-history` — every transfer of one
   ticket, oldest first (`from`, `to`, `ledger`, `timestamp`, `tx_hash`), read
   from the indexer, so clients no longer decode `ticket_transferred` events
