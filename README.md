@@ -100,6 +100,7 @@ The full machine-readable reference is an [OpenAPI 3.1](https://www.openapis.org
 | Method | Endpoint | Description |
 |--------|----------|-------------|
 | `GET` | `/health` | Server health, uptime, contract info, RPC cache statistics |
+| `GET` | `/ready` | Readiness probe — `200` only when both the Soroban RPC endpoint and the indexer db answer a live check, `503` with the failing one named otherwise |
 | `GET` | `/api/events` | List events — all of them, or one page with `?limit=` / `?offset=` (see [Pagination](#pagination)); supports `?sort=date` or `?sort=goal` |
 | `GET` | `/api/events/count` | Total number of events |
 | `GET` | `/api/events/:id` | Single event by ID |

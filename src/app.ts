@@ -7,7 +7,8 @@ import eventsRouter from "./routes/events";
 import addressesRouter from "./routes/addresses";
 import activityRouter from "./routes/activity";
 import statsRouter from "./routes/stats";
-import { rpcCacheStats } from "./lib/stellar";
+import { rpcCacheStats, rpcServer } from "./lib/stellar";
+import { getIndexerDb } from "./lib/indexerDb";
 import { loadOpenApiSpec } from "./lib/openapi";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";
@@ -34,6 +35,25 @@ const DOCS_PAGE = `<!doctype html>
     </script>
   </body>
 </html>`;
+
+// A readiness probe has to fail fast, not wait out the RPC client's own
+// timeout, so both of its checks race a much shorter deadline instead.
+const READY_TIMEOUT_MS = 2_000;
+
+async function raceDeadline<T>(call: () => Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const deadline = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("readiness check timed out")), READY_TIMEOUT_MS);
+  });
+  try {
+    // The call is deferred into the promise so a synchronously throwing
+    // client (e.g. an unconfigured endpoint) is rejected rather than thrown
+    // straight out of the call site.
+    return await Promise.race([Promise.resolve().then(call), deadline]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export function createApp() {
   const app = express();
@@ -68,6 +88,38 @@ export function createApp() {
       contractId: process.env.INOWO_CONTRACT_ID,
       rpcCache: rpcCacheStats(),
     });
+  });
+
+  app.get("/ready", async (_req, res) => {
+    // Load balancers and orchestrators need a different signal from /health:
+    // not "the process is up" but "its two dependencies answer right now" —
+    // one lightweight live call against the Soroban RPC endpoint and one
+    // read against the indexer's SQLite database.
+    const [rpc, indexerDb] = await Promise.all([
+      raceDeadline(() => rpcServer.getLatestLedger())
+        .then(() => "ok" as const)
+        .catch(() => "unreachable" as const),
+      Promise.resolve()
+        .then(() => {
+          getIndexerDb().getCursor();
+          return "ok" as const;
+        })
+        .catch(() => "unreachable" as const),
+    ]);
+
+    const checks = { rpc, indexer_db: indexerDb };
+    if (rpc === "ok" && indexerDb === "ok") {
+      res.json({ status: "ready", checks });
+      return;
+    }
+
+    const reason = [
+      rpc !== "ok" ? "Soroban RPC endpoint unreachable" : null,
+      indexerDb !== "ok" ? "indexer db unreachable" : null,
+    ]
+      .filter((part): part is string => part !== null)
+      .join("; ");
+    res.status(503).json({ status: "unavailable", checks, reason });
   });
 
   app.get("/version", (_req, res) => {
