@@ -82,6 +82,37 @@ paths:
                       size: { type: integer, minimum: 0 }
                       ttlMs: { type: integer, minimum: 0 }
 
+  /ready:
+    get:
+      tags: [health]
+      summary: Readiness probe — RPC endpoint and indexer db both reachable
+      description: |
+        Unlike `/health` (process liveness), this endpoint actually touches the
+        two dependencies the API needs to serve data: it calls the Soroban RPC
+        endpoint's own health method and runs a trivial query against the
+        indexer's SQLite database. Meant for a load balancer's or
+        orchestrator's readiness probe.
+      operationId: getReadiness
+      responses:
+        "200":
+          description: Both dependencies are reachable.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+              example:
+                status: ready
+                checks: { rpc: ok, indexerDb: ok }
+        "503":
+          description: >-
+            At least one dependency is unreachable; `reason` names which.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Readiness" }
+              example:
+                status: unavailable
+                checks: { rpc: ok, indexerDb: unreachable }
+                reason: indexer database unreachable
+
   /api/events/count:
     get:
       tags: [events]
@@ -143,6 +174,17 @@ paths:
                   - type: array
                     items: { $ref: "#/components/schemas/Event" }
                   - $ref: "#/components/schemas/EventPage"
+              example:
+                - id: 3
+                  organizer: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
+                  name: Lagos Dev Meetup
+                  description: Quarterly community meetup with live demos.
+                  venue: Zone Tech Park, Ikoyi
+                  date_unix: 1735689600
+                  funding_goal: "120000000"
+                  funding_deadline: 1732924800
+                  balance: "80000000"
+                  status: Active
         "400":
           description: >-
             limit or offset is out of range or not an integer, or the
@@ -168,6 +210,17 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Event" }
+              example:
+                id: 3
+                organizer: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
+                name: Lagos Dev Meetup
+                description: Quarterly community meetup with live demos.
+                venue: Zone Tech Park, Ikoyi
+                date_unix: 1735689600
+                funding_goal: "120000000"
+                funding_deadline: 1732924800
+                balance: "80000000"
+                status: Active
         "400": { $ref: "#/components/responses/InvalidId" }
         "404": { $ref: "#/components/responses/EventNotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -242,6 +295,11 @@ paths:
                   balance: { $ref: "#/components/schemas/Stroops" }
                   funding_goal: { $ref: "#/components/schemas/Stroops" }
                   total_released: { $ref: "#/components/schemas/Stroops" }
+              example:
+                event_id: 3
+                balance: "80000000"
+                funding_goal: "120000000"
+                total_released: "40000000"
         "400": { $ref: "#/components/responses/InvalidId" }
         "404": { $ref: "#/components/responses/EventNotFound" }
         "500": { $ref: "#/components/responses/InternalError" }
@@ -662,10 +720,7 @@ paths:
         [README](https://github.com/inowo-labs/inowo-api#feed-event-types).
       operationId: getAddressActivity
       parameters:
-        - name: address
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/StellarAddress" }
+        - $ref: "#/components/parameters/StellarAddress"
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 100, default: 20 }
@@ -720,6 +775,24 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/Activity" }
+              example:
+                organized:
+                  - event_id: 3
+                    tx_hash: 5f4a2c8d9e1b3a7c6d5e4f3a2b1c0d9e8f7a6b5c4d3e2f1a0b9c8d7e6f5a4b3
+                sponsorships:
+                  - event_id: 3
+                    amount: "5000000"
+                    tx_hash: 1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2
+                tickets:
+                  - event_id: 3
+                    amount: "2500000"
+                    ticket_id: 7
+                    tx_hash: 0f1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e1a2
+                payouts_received:
+                  - event_id: 3
+                    amount: "40000000"
+                    tx_hash: a1b2c3d4e5f60718293a4b5c6d7e8f901234567890abcdef1234567890abcdef
+                refunds: []
         "400":
           description: >-
             address is not a valid Stellar public key, or any shared or
@@ -741,10 +814,7 @@ paths:
         address that has never organized anything.
       operationId: getOrganizerStats
       parameters:
-        - name: address
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/StellarAddress" }
+        - $ref: "#/components/parameters/StellarAddress"
       responses:
         "200":
           description: OK
@@ -769,10 +839,7 @@ paths:
         `total` is the organizer's `events_created` count.
       operationId: getOrganizerEvents
       parameters:
-        - name: address
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/StellarAddress" }
+        - $ref: "#/components/parameters/StellarAddress"
         - name: limit
           in: query
           schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
@@ -813,10 +880,7 @@ paths:
         the indexer; returns zero when the address has received nothing yet.
       operationId: getAddressPayoutsReceivedTotal
       parameters:
-        - name: address
-          in: path
-          required: true
-          schema: { $ref: "#/components/schemas/StellarAddress" }
+        - $ref: "#/components/parameters/StellarAddress"
       responses:
         "200":
           description: OK
@@ -921,6 +985,12 @@ paths:
           content:
             application/json:
               schema: { $ref: "#/components/schemas/PlatformStats" }
+              example:
+                total_events: 4
+                total_sponsored: "1200000000"
+                total_ticket_sales: "30000000"
+                total_released: "450000000"
+                total_refunded: "1000000"
         "500": { $ref: "#/components/responses/InternalError" }
         "502": { $ref: "#/components/responses/UpstreamUnavailable" }
         "504": { $ref: "#/components/responses/UpstreamTimeout" }
@@ -933,6 +1003,15 @@ components:
       required: true
       schema: { type: integer, minimum: 0, maximum: 4294967295 }
       description: Event ID (contract `u32`).
+      example: 3
+
+    StellarAddress:
+      name: address
+      in: path
+      required: true
+      schema: { $ref: "#/components/schemas/StellarAddress" }
+      description: A Stellar account address.
+      example: GASCJ5XMP6A5DZYTBX6NFG2RBGIR2GGZRRYUCAUZ5LRV2ENGOKQLLEJA
 
   schemas:
     StellarAddress:
@@ -1232,6 +1311,24 @@ components:
           description: Total USDC ever contributed (sponsorships + ticket sales) across every event this organizer created.
         total_released: { $ref: "#/components/schemas/Stroops" }
         total_refunded: { $ref: "#/components/schemas/Stroops" }
+
+    Readiness:
+      type: object
+      required: [status, checks]
+      properties:
+        status:
+          type: string
+          enum: [ready, unavailable]
+          description: ready only when every check below is ok.
+        checks:
+          type: object
+          required: [rpc, indexerDb]
+          properties:
+            rpc: { type: string, enum: [ok, unreachable] }
+            indexerDb: { type: string, enum: [ok, unreachable] }
+        reason:
+          type: string
+          description: Which dependency is unreachable; present only when status is unavailable.
 
     ErrorResponse:
       type: object

@@ -106,6 +106,170 @@ describe("openapi.yaml", () => {
       }
     }
   });
+
+  // --- consistency checks shared across the whole spec ---------------------
+
+  const STROOPS_REF = "#/components/schemas/Stroops";
+  const ADDRESS_SCHEMA_REF = "#/components/schemas/StellarAddress";
+
+  /** Property names that hold USDC amounts (stroops) rather than counts. */
+  const MONETARY_PROPERTY =
+    /^(amount|balance|funding_goal|price|price_paid|released|budget_total|budget_released_total|total_received|total_raised|total_sponsored|total_ticket_sales|total_released|total_refunded)$/;
+
+  /**
+   * Property names that merely look amount-ish but are documented counts in
+   * this API: `remaining` is tickets left in a tier, `total`/`total_events`
+   * are row/event counts, and so on.
+   */
+  const COUNT_PROPERTY =
+    /^(remaining|total|total_events|count|ticket_count|supply_cap|tickets_sold|events_created|events_ended|events_cancelled)$/;
+
+  /** Any property whose name mentions money/page math must be in one of the two lists above. */
+  const AMOUNT_ISH_NAME = /amount|balance|price|total|budget|releas|remaining|goal/i;
+
+  function isStroops(node: unknown): boolean {
+    if (!node || typeof node !== "object") return false;
+    const schema = node as { $ref?: string; allOf?: unknown[] };
+    if (schema.$ref === STROOPS_REF) return true;
+    return (
+      Array.isArray(schema.allOf) &&
+      schema.allOf.some((entry) => (entry as { $ref?: string }).$ref === STROOPS_REF)
+    );
+  }
+
+  /** Every `[location, propertyName, propertySchema]` triple anywhere in the spec. */
+  function collectProperties(node: unknown, prefix: string): [string, string, unknown][] {
+    if (Array.isArray(node)) {
+      return node.flatMap((entry) => collectProperties(entry, prefix));
+    }
+    if (!node || typeof node !== "object") return [];
+
+    const record = node as Record<string, unknown>;
+    const own: [string, string, unknown][] =
+      record.properties && typeof record.properties === "object"
+        ? Object.entries(record.properties as Record<string, unknown>).map(([name, prop]) => [
+            prefix,
+            name,
+            prop,
+          ])
+        : [];
+
+    return [
+      ...own,
+      ...Object.entries(record).flatMap(([key, value]) =>
+        key === "properties"
+          ? Object.entries(record.properties as Record<string, unknown>).flatMap(([name, prop]) =>
+              collectProperties(prop, `${prefix}.${name}`)
+            )
+          : collectProperties(value, `${prefix}.${key}`)
+      ),
+    ];
+  }
+
+  it("types every amount-like property as the shared Stroops schema", () => {
+    const spec = parse(loadOpenApiSpec().yaml);
+
+    const offenders: string[] = [];
+    for (const [location, name, prop] of collectProperties(spec, "spec")) {
+      if (!AMOUNT_ISH_NAME.test(name)) continue;
+
+      if (MONETARY_PROPERTY.test(name)) {
+        if (!isStroops(prop)) offenders.push(`${location}.${name} is not a Stroops reference`);
+      } else if (!COUNT_PROPERTY.test(name)) {
+        offenders.push(
+          `${location}.${name} looks amount-like but is classified neither monetary nor a count`
+        );
+      }
+    }
+
+    expect(offenders).toEqual([]);
+  });
+
+  it("shares the EventId and StellarAddress definitions for every id/address path parameter", () => {
+    const spec = parse(loadOpenApiSpec().yaml) as {
+      components: {
+        parameters: Record<string, { schema?: { $ref?: string; type?: string } }>;
+      };
+      paths: Record<string, Record<string, { parameters?: unknown[] }>>;
+    };
+
+    expect(spec.components.parameters.EventId.schema).toEqual({
+      type: "integer",
+      minimum: 0,
+      maximum: 4294967295,
+    });
+    expect(spec.components.parameters.StellarAddress.schema?.$ref).toBe(ADDRESS_SCHEMA_REF);
+
+    const methods = ["get", "post", "put", "patch", "delete"];
+    const offenders: string[] = [];
+
+    for (const [path, pathItem] of Object.entries(spec.paths)) {
+      for (const method of methods) {
+        const operation = pathItem[method];
+        if (!operation) continue;
+
+        for (const entry of operation.parameters ?? []) {
+          const param = entry as {
+            $ref?: string;
+            name?: string;
+            in?: string;
+            schema?: { $ref?: string };
+          };
+          if (param.$ref || param.in !== "path") continue;
+
+          if (param.name === "id") {
+            offenders.push(`${method.toUpperCase()} ${path} defines its own id parameter`);
+          } else if ((param.name ?? "").includes("address")) {
+            offenders.push(`${method.toUpperCase()} ${path} defines its own address parameter`);
+          }
+        }
+      }
+    }
+
+    // Every templated {id}/{address} path must actually use the shared refs.
+    const paths = Object.keys(spec.paths);
+    const eventIdRefs = (JSON.stringify(spec.paths).match(/#\/components\/parameters\/EventId/g) ?? []).length;
+    const addressParamRefs = (JSON.stringify(spec.paths).match(/#\/components\/parameters\/StellarAddress/g) ?? []).length;
+
+    expect(paths.filter((p) => p.includes("{id}"))).toHaveLength(eventIdRefs);
+    expect(paths.filter((p) => p.includes("{address}"))).toHaveLength(addressParamRefs);
+    expect(offenders).toEqual([]);
+  });
+
+  it("documents request/response examples for the five highest-traffic routes", () => {
+    const spec = parse(loadOpenApiSpec().yaml) as {
+      components: { parameters: Record<string, { example?: unknown }> };
+      paths: Record<string, { get: { responses: Record<string, { content?: Record<string, { example?: unknown }> }> } } }>;
+    };
+
+    const EXAMPLED_ROUTES = [
+      "/api/events",
+      "/api/events/{id}",
+      "/api/events/{id}/balance",
+      "/api/addresses/{address}/activity",
+      "/api/stats",
+    ];
+
+    const missing: string[] = [];
+    for (const path of EXAMPLED_ROUTES) {
+      const media = spec.paths[path]?.get?.responses?.["200"]?.content?.["application/json"];
+      if (media?.example === undefined) missing.push(`${path} has no 200 response example`);
+    }
+
+    // The request side of those routes is exampled via the shared components.
+    expect(spec.components.parameters.EventId.example).toBe(3);
+    expect(typeof spec.components.parameters.StellarAddress.example).toBe("string");
+    expect(missing).toEqual([]);
+
+    // Amounts in the examples are realistic stroops strings, not bare numbers.
+    const balance = spec.paths["/api/events/{id}/balance"].get.responses["200"].content?.[
+      "application/json"
+    ]?.example as Record<string, unknown>;
+    for (const key of ["balance", "funding_goal", "total_released"]) {
+      expect(typeof balance[key]).toBe("string");
+      expect(balance[key]).toMatch(/^[0-9]+$/);
+    }
+  });
 });
 
 describe("GET /openapi.json", () => {

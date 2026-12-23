@@ -8,6 +8,7 @@ import addressesRouter from "./routes/addresses";
 import activityRouter from "./routes/activity";
 import statsRouter from "./routes/stats";
 import { rpcCacheStats } from "./lib/stellar";
+import { checkReadiness } from "./lib/readiness";
 import { loadOpenApiSpec } from "./lib/openapi";
 import { errorHandler } from "./middleware/errorHandler";
 import { requestLogger } from "./middleware/requestLogger";
@@ -67,6 +68,32 @@ export function createApp() {
       network: process.env.STELLAR_RPC_URL,
       contractId: process.env.INOWO_CONTRACT_ID,
       rpcCache: rpcCacheStats(),
+    });
+  });
+
+  app.get("/ready", async (_req, res) => {
+    const checks = await checkReadiness();
+    const ok = checks.rpc && checks.indexerDb;
+
+    if (!ok) {
+      const failed = [
+        ...(checks.rpc ? [] : ["Soroban RPC endpoint unreachable"]),
+        ...(checks.indexerDb ? [] : ["indexer database unreachable"]),
+      ];
+      res.status(503).json({
+        status: "unavailable",
+        checks: {
+          rpc: checks.rpc ? "ok" : "unreachable",
+          indexerDb: checks.indexerDb ? "ok" : "unreachable",
+        },
+        reason: failed.join("; "),
+      });
+      return;
+    }
+
+    res.json({
+      status: "ready",
+      checks: { rpc: "ok", indexerDb: "ok" },
     });
   });
 
