@@ -20,6 +20,22 @@ export function requestLogger(
   } as Response["writeHead"];
 
   res.on("finish", () => {
+    // LOG_FORMAT=json emits one machine-parseable object per request for log
+    // aggregation; any other value (including unset) keeps the text line.
+    if (process.env.LOG_FORMAT === "json") {
+      logger.info(
+        JSON.stringify({
+          level: "info",
+          timestamp: new Date().toISOString(),
+          method: req.method,
+          path: req.originalUrl,
+          status: res.statusCode,
+          durationMs: elapsedMs(),
+        })
+      );
+      return;
+    }
+
     logger.info(
       `${req.method} ${req.originalUrl} ${res.statusCode} — ${elapsedMs().toFixed(1)}ms`
     );

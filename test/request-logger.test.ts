@@ -16,6 +16,7 @@ function appWithLogger() {
 }
 
 afterEach(() => {
+  delete process.env.LOG_FORMAT;
   vi.restoreAllMocks();
 });
 
@@ -42,5 +43,35 @@ describe("requestLogger", () => {
     expect(info.mock.calls[0][0]).toMatch(
       /^GET \/echo\?owner=GABC&apiKey=secret 200 — \d+\.\d+ms$/
     );
+  });
+
+  it("emits one parseable JSON object per request when LOG_FORMAT=json", async () => {
+    process.env.LOG_FORMAT = "json";
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+
+    await request(appWithLogger()).get("/echo?owner=GABC");
+
+    await vi.waitFor(() => expect(info).toHaveBeenCalledTimes(1));
+    const entry = JSON.parse(info.mock.calls[0][0]);
+    expect(entry).toEqual({
+      level: "info",
+      timestamp: expect.any(String),
+      method: "GET",
+      path: "/echo?owner=GABC",
+      status: 200,
+      durationMs: expect.any(Number),
+    });
+  });
+
+  // Anything other than "json" — a typo, or the var simply being unset —
+  // must fall back to the plain-text line rather than crash or log nothing.
+  it("falls back to the text line for an unrecognized LOG_FORMAT value", async () => {
+    process.env.LOG_FORMAT = "xml";
+    const info = vi.spyOn(logger, "info").mockImplementation(() => {});
+
+    await request(appWithLogger()).get("/echo");
+
+    await vi.waitFor(() => expect(info).toHaveBeenCalledTimes(1));
+    expect(info.mock.calls[0][0]).toMatch(/^GET \/echo 200 — \d+\.\d+ms$/);
   });
 });
