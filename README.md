@@ -4,6 +4,20 @@ Read API for [Inowo](https://github.com/inowo-labs/inowo-Contract) — sponsorsh
 
 The smart contract is the source of truth for all funds and records. This API reads contract state over Soroban RPC and serves it as JSON, so clients don't need to talk to the chain directly. It is read-only and non-custodial: all writes (creating events, sponsoring, buying tickets, releasing funds, claiming refunds) are signed by the user's wallet and sent straight to the contract — this API never holds custody of funds, signs transactions, or submits on-chain operations. Every response is live from the chain via Soroban RPC simulation; nothing is cached state that can drift from the contract (see the [Caching](#caching) section for the one exception: short-TTL in-memory caching of identical reads).
 
+## Table of Contents
+
+- [Who is this for](#who-is-this-for)
+- [Getting started](#getting-started)
+- [Caching](#caching)
+- [Rate limits](#rate-limits)
+- [Logging](#logging)
+- [Indexer](#indexer)
+- [Stack](#stack)
+- [API Reference](#api-reference)
+- [Open for contributors](#open-for-contributors)
+- [Related repos](#related-repos)
+- [License](#license)
+
 ## Who is this for
 
 - **API consumers — dashboard and UI builders who want fast reads.** Use this API for event lists, balances, activity feeds, platform stats, and other reads that can tolerate data up to `RPC_CACHE_TTL_MS` behind the chain.
